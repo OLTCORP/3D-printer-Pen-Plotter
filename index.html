@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Plotter — Open Source Pen Plotter</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="header">
+  <span class="header-title">3D PLOTTER</span>
+  <span class="header-sub">open source · any 3D printer → pen plotter</span>
+  <span class="badge">v1.0</span>
+  <div class="header-actions">
+    <button onclick="undo()" id="btn-undo" disabled>↩ Undo</button>
+    <button onclick="clearAll()" id="btn-clear" disabled>⬛ Clear</button>
+    <button onclick="downloadGcode()" id="btn-export" disabled class="primary">⬇ Export G-code</button>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- Left Toolbar -->
+  <div class="toolbar">
+    <button class="tool-btn active" id="tool-draw" title="Freehand draw" onclick="setTool('draw')">✏</button>
+    <button class="tool-btn" id="tool-line" title="Line" onclick="setTool('line')" style="font-size:20px;font-weight:900;transform:rotate(-45deg)">|</button>
+    <button class="tool-btn" id="tool-rect" title="Rectangle" onclick="setTool('rect')" style="font-size:14px">▭</button>
+    <button class="tool-btn" id="tool-circle" title="Circle" onclick="setTool('circle')" style="font-size:16px">○</button>
+    <div class="tool-sep"></div>
+    <button class="tool-btn" id="tool-text" title="Add text" onclick="openTab('text')" style="font-size:14px;font-weight:700">T</button>
+    <button class="tool-btn" title="Import SVG" onclick="openTab('import')" style="font-size:14px">⬆</button>
+  </div>
+
+  <!-- Canvas -->
+  <div class="canvas-area" id="canvas-area">
+    <div class="canvas-info" id="canvas-info">BED: 220×220mm | PATHS: 0 | POINTS: 0 | MOVES: 0mm</div>
+    <canvas id="plotter-canvas"></canvas>
+    <div class="canvas-hint" id="canvas-hint">FREEHAND — click and drag to draw</div>
+  </div>
+
+  <!-- Right Panel -->
+  <div class="panel">
+    <div class="tabs">
+      <button class="tab active" onclick="openTab('printer')">PRINTER</button>
+      <button class="tab" onclick="openTab('text')">TEXT</button>
+      <button class="tab" onclick="openTab('import')">IMPORT</button>
+      <button class="tab" onclick="openTab('settings')">SETTINGS</button>
+    </div>
+
+    <!-- PRINTER TAB -->
+    <div class="tab-content" id="tab-printer">
+      <div class="field">
+        <label>Printer model</label>
+        <select id="printer-select" onchange="onPrinterChange()">
+          <option>Ender 3 / V2 / Pro</option>
+          <option>Ender 3 S1 / S1 Pro</option>
+          <option>CR-10 / CR-10S</option>
+          <option>CR-10 Max</option>
+          <option>Prusa MK3S+</option>
+          <option>Prusa MK4</option>
+          <option>Prusa Mini+</option>
+          <option>Bambu A1 Mini</option>
+          <option>Bambu A1</option>
+          <option>Bambu P1S / P1P</option>
+          <option>Bambu X1C / X1</option>
+          <option>Bambu H2S</option>
+          <option>Voron 0.1</option>
+          <option>Voron 2.4 (250)</option>
+          <option>Voron 2.4 (300)</option>
+          <option>Artillery Sidewinder X2</option>
+          <option>Anycubic Kobra 2</option>
+          <option>Custom</option>
+        </select>
+      </div>
+      <div class="row" id="custom-bed" style="display:none">
+        <div class="col field">
+          <label>Width (mm)</label>
+          <input type="number" id="custom-w" value="200" min="50" max="500" onchange="onPrinterChange()">
+        </div>
+        <div class="col field">
+          <label>Depth (mm)</label>
+          <input type="number" id="custom-h" value="200" min="50" max="500" onchange="onPrinterChange()">
+        </div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val" id="bed-display">220 × 220</div>
+        <div class="stat-lbl">bed size in mm</div>
+      </div>
+      <div class="tip">The canvas shows a top-down view of your printer bed. The red corner marks the origin (0,0). Draw within the green area.</div>
+      <div class="tip" style="border-left-color:var(--yellow)">💡 <strong>How to use:</strong> Print a pen holder STL for your printer, clip it onto the print head, insert a marker, then print the G-code this app generates. No heating or extrusion required.</div>
+    </div>
+
+    <!-- TEXT TAB -->
+    <div class="tab-content" id="tab-text" style="display:none">
+      <div class="field">
+        <label>Text</label>
+        <input type="text" id="text-input" value="Hello World" placeholder="Enter text...">
+      </div>
+      <div class="field">
+        <label>Font</label>
+        <select id="text-font">
+          <option value="Georgia,serif">Georgia (serif)</option>
+          <option value="'Times New Roman',serif">Times New Roman</option>
+          <option value="Palatino,serif">Palatino</option>
+          <option value="Arial,sans-serif">Arial (sans-serif)</option>
+          <option value="Impact,sans-serif">Impact (bold)</option>
+          <option value="'Courier New',monospace">Courier New (mono)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Size: <span id="text-size-lbl">20</span>mm</label>
+        <input type="range" id="text-size" min="5" max="100" value="20" oninput="document.getElementById('text-size-lbl').textContent=this.value">
+      </div>
+      <button onclick="addText()" class="primary" style="width:100%;padding:8px">+ Add Text to Bed</button>
+      <div class="tip">Text is rendered as horizontal scan-line strokes (like a typewriter). Works best with bold fonts at larger sizes.</div>
+      <div class="tip">For single-stroke fonts (true plotter fonts), import an SVG from Inkscape's Hershey font extension instead.</div>
+    </div>
+
+    <!-- IMPORT TAB -->
+    <div class="tab-content" id="tab-import" style="display:none">
+      <div class="import-drop" onclick="document.getElementById('svg-file-input').click()">
+        <div style="font-size:24px;margin-bottom:8px">⬆</div>
+        <div>Click to import SVG</div>
+        <div style="margin-top:4px;font-size:10px;color:var(--text3)">or drag & drop</div>
+        <input type="file" id="svg-file-input" accept=".svg" style="display:none" onchange="handleSVGImport(event)">
+      </div>
+      <div class="tip">Supported elements: <strong>path, line, rect, circle, ellipse, polyline, polygon</strong>. SVG is auto-scaled to fit 90% of the bed and centered.</div>
+      <div class="tip" style="border-left-color:var(--blue)">
+        💡 <strong>Workflow tips:</strong><br>
+        • Use <strong>Inkscape</strong> to trace images → Path → Trace Bitmap<br>
+        • Use Inkscape's <strong>Hershey Text</strong> extension for true single-stroke fonts<br>
+        • Export from <strong>Illustrator</strong> or <strong>Figma</strong> as SVG<br>
+        • Use <strong>potrace</strong> to convert PNGs to SVG
+      </div>
+      <div id="import-area" style="display:none">
+        <div class="stat-box">
+          <div class="stat-val" id="import-paths-count">0</div>
+          <div class="stat-lbl">paths imported</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS TAB -->
+    <div class="tab-content" id="tab-settings" style="display:none">
+      <div class="field">
+        <label>Z Draw (mm) — pen touching paper: <strong id="zdraw-lbl">0.2</strong></label>
+        <input type="range" id="z-draw" min="0" max="10" step="0.1" value="0.2" oninput="document.getElementById('zdraw-lbl').textContent=parseFloat(this.value).toFixed(1)">
+      </div>
+      <div class="field">
+        <label>Z Lift (mm) — pen lifted for travel: <strong id="zlift-lbl">5.0</strong></label>
+        <input type="range" id="z-lift" min="1" max="30" step="0.5" value="5" oninput="document.getElementById('zlift-lbl').textContent=parseFloat(this.value).toFixed(1)">
+      </div>
+      <div class="field">
+        <label>Draw speed (mm/min): <strong id="drawf-lbl">1500</strong></label>
+        <input type="range" id="draw-f" min="100" max="5000" step="50" value="1500" oninput="document.getElementById('drawf-lbl').textContent=this.value">
+      </div>
+      <div class="field">
+        <label>Travel speed (mm/min): <strong id="travelf-lbl">3000</strong></label>
+        <input type="range" id="travel-f" min="500" max="10000" step="100" value="3000" oninput="document.getElementById('travelf-lbl').textContent=this.value">
+      </div>
+      <div class="row">
+        <div class="col field">
+          <label>X Offset (mm)</label>
+          <input type="number" id="x-off" value="0" step="0.5">
+        </div>
+        <div class="col field">
+          <label>Y Offset (mm)</label>
+          <input type="number" id="y-off" value="0" step="0.5">
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <input type="checkbox" id="flip-y">
+        <label for="flip-y" style="margin:0;cursor:pointer">Flip Y axis (if drawing is mirrored)</label>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <input type="checkbox" id="home-before" checked>
+        <label for="home-before" style="margin:0;cursor:pointer">Home XY before plotting</label>
+      </div>
+      <div class="tip" style="border-left-color:var(--yellow)">
+        <strong>Calibration tip:</strong> First do a dry run — run the G-code without attaching the pen to verify the path fits on your paper. Then attach the pen and plot for real.
+      </div>
+    </div>
+
+    <div class="panel-footer">
+      <button onclick="previewGcode()" id="btn-preview" disabled style="width:100%">👁 Preview G-code</button>
+      <button onclick="downloadGcode()" id="btn-dl" disabled class="primary" style="width:100%">⬇ Download .gcode</button>
+    </div>
+  </div>
+</div>
+
+<!-- G-code Modal -->
+<div class="gcode-modal" id="gcode-modal" style="display:none" onclick="closeGcode()">
+  <div class="gcode-box" onclick="event.stopPropagation()">
+    <div class="gcode-header">
+      <span style="font-weight:700;color:var(--green);font-size:13px">G-code Preview</span>
+      <div style="display:flex;gap:8px">
+        <button onclick="copyGcode()">📋 Copy</button>
+        <button onclick="downloadGcode()" class="primary">⬇ Download</button>
+        <button onclick="closeGcode()">✕</button>
+      </div>
+    </div>
+    <textarea class="gcode-ta" id="gcode-ta" readonly></textarea>
+  </div>
+</div>
+<script src="main.js"></script>
+</body>
+</html>
